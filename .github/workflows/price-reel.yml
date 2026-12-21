@@ -1,0 +1,68 @@
+name: ريل أسعار المحروقات
+
+on:
+  schedule:
+    # Tuesday and Friday: every 20 minutes, 09:00 to 14:40 Beirut time (winter, UTC+2)
+    - cron: '*/20 7-12 * * 2,5'
+    # Other days: once at 11:17 Beirut, in case a table comes on another day
+    - cron: '17 9 * * 0,1,3,4,6'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'اعمل الريل بلا نشر (تجربة)'
+        type: boolean
+        default: true
+      force:
+        description: 'اعتبر الجدول الحالي جديد'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: price-reel
+  cancel-in-progress: false
+
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is there a new price table?
+        id: check
+        env:
+          FORCE: ${{ inputs.force || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 reel/run.py check
+
+      - name: Install video tools
+        if: steps.check.outputs.new == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libraqm0 libfribidi0 > /dev/null
+          pip install -q pillow numpy fonttools brotli
+          python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow has no RAQM: Arabic text would break'"
+          bash reel/setup_font.sh "$RUNNER_TEMP/fonts"
+
+      - name: Make the reel and publish
+        if: steps.check.outputs.new == 'true'
+        env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          FORCE: ${{ inputs.force || 'false' }}
+          REEL_FONT: ${{ runner.temp }}/fonts/ReelArabic.ttf
+          REEL_AUDIO_DIR: ${{ runner.temp }}/audio
+          GH_TOKEN: ${{ github.token }}
+        run: python3 reel/run.py make
+
+      - name: Tell Mohamad if something broke
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "⚠️ برنامج ريل الأسعار وقف بغلط" \
+            --body "في غلط بالتشغيل. التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
