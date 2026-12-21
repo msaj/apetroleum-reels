@@ -221,6 +221,19 @@ def post_instagram(token, ig_id, video, caption):
     return graph('GET', pub['id'], token, fields={'fields': 'permalink'}).get('permalink', f'media {pub["id"]}')
 
 
+
+def resolve_page(token):
+    """Accepts a Page token, a (long-lived) user token or a system-user token. Returns (page_id, page_token, ig_id)."""
+    try:
+        acc = graph('GET', 'me/accounts', token, fields={'fields': 'id,name,access_token,instagram_business_account'}).get('data', [])
+    except Exception:
+        acc = []
+    if acc:
+        page = next((a for a in acc if 'petroleum' in a.get('name', '').lower()), acc[0])
+        return page['id'], page['access_token'], (page.get('instagram_business_account') or {}).get('id')
+    me = graph('GET', 'me', token, fields={'fields': 'id,name,instagram_business_account'})
+    return me['id'], token, (me.get('instagram_business_account') or {}).get('id')
+
 # ---------------------------------------------------------------- GitHub helpers
 def gh(*args, check=True):
     return subprocess.run(['gh', *args], check=check, capture_output=True, text=True)
@@ -277,9 +290,7 @@ def cmd_make():
     links, errors = {}, []
     if not dry:
         try:
-            me = graph('GET', 'me', token, fields={'fields': 'id,name'})
-            page_id = me['id']
-            ig = graph('GET', page_id, token, fields={'fields': 'instagram_business_account'}).get('instagram_business_account', {}).get('id')
+            page_id, token, ig = resolve_page(token)
         except Exception as e:
             errors.append(f'token check: {e}'); page_id = ig = None
         if page_id:
