@@ -16,6 +16,10 @@ on:
         description: 'اعتبر الجدول الحالي جديد'
         type: boolean
         default: false
+      check_key:
+        description: 'بس افحص مفتاح ميتا (بلا ريل وبلا نشر)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -32,7 +36,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check the Meta key only
+        if: inputs.check_key
+        env:
+          META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 reel/run.py checkkey
+
       - name: Is there a new price table?
+        if: ${{ !inputs.check_key }}
         id: check
         env:
           FORCE: ${{ inputs.force || 'false' }}

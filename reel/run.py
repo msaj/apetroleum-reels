@@ -345,5 +345,22 @@ def cmd_make():
         sys.exit(1)
 
 
+def cmd_checkkey():
+    """Checks the Meta key without publishing anything, and reports what it can reach."""
+    token = os.environ.get('META_PAGE_TOKEN', '').strip()
+    if not token:
+        issue('🔑 مفتاح ميتا مش محطوط', 'ما لقيت Secret اسمه META_PAGE_TOKEN بالمخزن.'); sys.exit(1)
+    try:
+        page_id, ptoken, ig = resolve_page(token)
+        page = graph('GET', page_id, ptoken, fields={'fields': 'name'})
+        igname = graph('GET', ig, ptoken, fields={'fields': 'username'}).get('username') if ig else None
+    except Exception as e:
+        issue('🔑 مفتاح ميتا ما اشتغل', f'الغلط: {e}'); sys.exit(1)
+    lines = [f'- صفحة فيسبوك: {page.get("name")}', f'- إنستغرام: {igname or "مش مربوط بهالمفتاح"}']
+    ok = bool(igname)
+    issue(('✅' if ok else '⚠️') + ' فحص مفتاح ميتا (ما انتشر شي)', '\n'.join(lines))
+    print('\n'.join(lines))
+
+
 if __name__ == '__main__':
-    {'check': cmd_check, 'make': cmd_make}[sys.argv[1]]()
+    {'check': cmd_check, 'make': cmd_make, 'checkkey': cmd_checkkey}[sys.argv[1]]()
