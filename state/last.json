@@ -14,6 +14,10 @@
     "gas": 1629000
   },
   "posted": {
-    "2026-12-22": {}
+    "2026-12-22": {
+      "Facebook": "https://www.facebook.com/reel/1532251822087977/",
+      "Instagram": "https://www.instagram.com/reel/DhP8YRngaaM/",
+      "note": "posted by hand from Graph API Explorer (Meta key had expired)"
+    }
   }
 }
