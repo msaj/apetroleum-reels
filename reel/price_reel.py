@@ -56,6 +56,34 @@ def auto_punch(items, month):
     if d < 0: return f"الغاز نزل {a}… الطبخة صارت أرخص"
     return f"الغاز طلع {a}… الطبخة صارت أغلى"
 
+# Light copy that changes from reel to reel (the reel comes twice a week, so it must not feel the same)
+HOOKS = [
+    'يلا نشوف شو عامل البنزين اليوم',
+    'العدّاد عم يبرم… استنّى عليه',
+    'قبل ما تفوّل، شوف هيدا',
+    'شوي طالع، شوي نازل… متل العادة',
+    'الأسعار الجديدة وصلت',
+]
+ENDINGS = [  # (big line, small line); {nxt} = next table day
+    ('و{nxt}؟ الله أعلم…', 'تابعنا لتعرف أول بأول'),
+    ('وانت؟ فوّلت اليوم؟', 'قلّنا بالتعليقات'),
+    ('منرجع منشوف {nxt}', 'تابعنا لتعرف أول بأول'),
+    ('بتفوّل اليوم ولا بتستنّى؟', 'قلّنا بالتعليقات'),
+]
+
+def copy_for(iso, cfg=None):
+    import datetime
+    n = datetime.date.fromisoformat(iso).toordinal()
+    cfg = cfg or {}
+    nxt = next_table_day(iso)
+    hook = cfg.get('hook') or HOOKS[n % len(HOOKS)]
+    e1, e2 = ENDINGS[(n // 3) % len(ENDINGS)]
+    if nxt == 'الجدول الجاي':
+        e1 = e1.replace('و{nxt}؟', 'والجاي؟').replace('{nxt}', 'الجدول الجاي')
+    else:
+        e1 = e1.replace('{nxt}', nxt if not e1.startswith('منرجع') else f'يوم {nxt}')
+    return hook, cfg.get('end1') or e1, cfg.get('end2') or e2
+
 def next_table_day(iso):
     import datetime
     wd = datetime.date.fromisoformat(iso).weekday()
@@ -67,12 +95,12 @@ def captions(cfg, date_txt):
         d = it['delta']
         ch = f"(+{d:,})" if d > 0 else (f"(−{abs(d):,})" if d < 0 else "(ثابت)")
         lines.append(f"{it['label']}: {it['new']:,} ل.ل {ch}")
-    nxt = next_table_day(cfg['date'])
-    q = f"و{nxt}؟ طلع ولا نزل؟ اكتب توقّعك 👇" if nxt != 'الجدول الجاي' else "والجدول الجاي؟ طلع ولا نزل؟ اكتب توقّعك 👇"
+    hook, e1, e2 = copy_for(cfg['date'], cfg)
+    q = f"{e1} {e2} 😄"
     punch = cfg['punch'].replace('\n', ' · ')
-    fbig = (f"خمّن قبل ما يوقف العدّاد: طلع ولا نزل؟ ⛽ أسعار المحروقات، {date_txt}\n{q}\n\n" + "\n".join(lines) +
+    fbig = (f"{hook} ⛽ طلع ولا نزل؟ أسعار المحروقات، {date_txt}\n{q}\n\n" + "\n".join(lines) +
             f"\n\n{punch}\nمازوت تدفئة وغاز مع توصيل: {PHONE}\n📍 محطة A.Petroleum · IPT المنية\n\n#أسعار_المحروقات #المنية #لبنان #بنزين")
-    tt = (f"خمّن: طلع ولا نزل؟ ⛽ أسعار المحروقات {date_txt} · " + " | ".join(lines) + f" · {q} #أسعار_المحروقات #لبنان #المنية #بنزين")
+    tt = (f"{hook} ⛽ طلع ولا نزل؟ أسعار المحروقات {date_txt} · " + " | ".join(lines) + f" · {q} #أسعار_المحروقات #لبنان #المنية #بنزين")
     return fbig, tt
 
 
@@ -263,7 +291,8 @@ def build(cfg, out):
     T_CTA = T_Q + 0.45
     DUR = cfg.get('duration', 8.0)
     # ---- texts
-    hook, hp = text_img(cfg.get('hook', 'خمّن قبل ما يوقف العدّاد'), 58, YEL, stroke=2)
+    hook_txt, end1, end2 = copy_for(cfg['date'], cfg)
+    hook, hp = text_img(hook_txt, 56, YEL, stroke=2)
     title, tp = text_img(cfg.get('title', 'طلع ولا نزل؟'), 118, WHITE, stroke=3)
     up_t, dn_t = triangle(70, RED, True), triangle(70, GREEN, False)
     dt, dp = text_img(f'أسعار المحروقات · {date_txt}', 40, NAVY, shadow=False)
@@ -275,9 +304,8 @@ def build(cfg, out):
     punch = rounded((pw, ph), 28, YEL)
     for j, (im, pp) in enumerate(pims):
         punch.alpha_composite(im, ((pw - im.width) // 2, 15 + 62 * j + (62 - im.height) // 2))
-    nxt = next_table_day(cfg['date'])
-    q1, q1p = text_img(f'و{nxt}؟ طلع ولا نزل؟', 60, WHITE, stroke=3)
-    q2, q2p = text_img('اكتب توقّعك بالتعليقات', 42, YEL, stroke=2)
+    q1, q1p = text_img(end1, 60, WHITE, stroke=3)
+    q2, q2p = text_img(end2, 42, YEL, stroke=2)
     cta, cp = text_img(cfg['cta'], 36, WHITE, stroke=2)
     if cfg.get('cta_num'):
         num, npd = text_img(cfg['cta_num'], 36, YEL, stroke=2, direction='ltr')
