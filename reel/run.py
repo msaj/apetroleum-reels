@@ -350,9 +350,15 @@ def cmd_make():
     rel = f"{repo_url}/releases/tag/{tag}"
     video_link = f"{repo_url}/releases/download/{tag}/asaar-{table['date']}.mp4"
 
-    if not env_true('DRY_RUN'):  # a manual test changes nothing; a run without the Meta key still records the table
+    publish_failed = (not dry) and errors and not links
+    first_failure = publish_failed and st.get('failed') != table['date']
+    if publish_failed:
+        # Nothing went out: keep the old table so the next run tries again, and tell Mohamad only once.
+        st['failed'] = table['date']
+        save_state(st); git_commit_state(f'publish failed {table["date"]}')
+    elif not env_true('DRY_RUN'):  # a manual test changes nothing; a run without the Meta key still records the table
         st['prev_table'], st['table'] = (st['prev_table'], st['table']) if (force and table['date'] == st['table']['date']) else (st['table'], table)
-        st.pop('blocked', None)
+        st.pop('blocked', None); st.pop('failed', None)
         if not dry:
             st.setdefault('posted', {})[table['date']] = {k: v for k, v in links.items()}
         save_state(st)
@@ -384,10 +390,10 @@ def cmd_make():
         '', 'لتيك توك، نزّل الفيديو من هون:', video_link,
         '', 'كابشن تيك توك:', caption_tt,
     ])
+    if publish_failed and not first_failure:
+        print('publish failed again, already reported:', errors); return
     issue(title, body, wa=wa)
     print(title); print(body)
-    if errors and not links and not dry:
-        sys.exit(1)
 
 
 def cmd_checkkey():
@@ -403,6 +409,17 @@ def cmd_checkkey():
         issue('🔑 مفتاح ميتا ما اشتغل', f'الغلط: {e}'); return
     lines = [f'- صفحة فيسبوك: {page.get("name")}', f'- إنستغرام: {igname or "مش مربوط بهالمفتاح"}']
     ok = bool(igname)
+    try:
+        info = graph('GET', 'debug_token', token, fields={'input_token': token}).get('data', {})
+        exp = info.get('expires_at')
+        if exp == 0 or exp is None:
+            lines.append('- المفتاح: ما بيخلص ✅')
+        else:
+            when = datetime.datetime.fromtimestamp(exp, ZoneInfo('Asia/Beirut')).strftime('%Y-%m-%d %H:%M')
+            lines.append(f'- ⚠️ المفتاح بيخلص بـ {when} (بيروت). لازم مفتاح ما بيخلص.')
+            ok = False
+    except Exception as e:
+        lines.append(f'- ما قدرت إعرف إيمتى بيخلص المفتاح ({str(e)[:80]})')
     issue(('✅' if ok else '⚠️') + ' فحص مفتاح ميتا (ما انتشر شي)', '\n'.join(lines),
           wa='\n'.join([('✅' if ok else '⚠️') + ' تجربة من برنامج ريل الأسعار (ما انتشر شي)', *(l[2:] for l in lines), '',
                          'هيك رح توصلك رسالة كل ما يطلع جدول أسعار جديد وينزل الريل.']))
