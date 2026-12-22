@@ -30,14 +30,21 @@ def amount_ar(n):
     if k == 2: return 'ألفين'
     return f"{k} آلاف" if 3 <= k <= 10 else f"{k} ألف"
 
+NAMES = {'b95': 'البنزين', 'b98': 'البنزين', 'diesel': 'المازوت', 'gas': 'الغاز'}
+
 def auto_punch(items, month):
+    """One or two short lines under the prices."""
     winter = month in (11, 12, 1, 2, 3)
     by = {it['key']: it for it in items}
     if all(it['delta'] == 0 for it in items):
         return 'ولا شي تغيّر… الأسعار متل ما هي'
-    order = sorted(items, key=lambda it: (-abs(it['delta']), ['b95', 'diesel', 'gas', 'b98'].index(it['key'])))
-    top = order[0]
-    if top['key'] == 'b98': top = by['b95'] if by['b95']['delta'] else top
+    pick = [it for it in items if not (it['key'] == 'b98' and by['b95']['delta'] == it['delta'])]
+    ups = sorted([it for it in pick if it['delta'] > 0], key=lambda it: -it['delta'])
+    downs = sorted([it for it in pick if it['delta'] < 0], key=lambda it: it['delta'])
+    if ups and downs:
+        g, b = downs[0], ups[0]
+        return f"الخبر المنيح: {NAMES[g['key']]} نزل {amount_ar(g['delta'])}\nوالعاطل: {NAMES[b['key']]} طلع {amount_ar(b['delta'])}"
+    top = (ups or downs)[0]
     d, a = top['delta'], amount_ar(top['delta'])
     if top['key'] in ('b95', 'b98'):
         if d < 0: return f"البنزين نزل {a}… فوّل وانت مرتاح"
@@ -49,26 +56,30 @@ def auto_punch(items, month):
     if d < 0: return f"الغاز نزل {a}… الطبخة صارت أرخص"
     return f"الغاز طلع {a}… الطبخة صارت أغلى"
 
+def next_table_day(iso):
+    import datetime
+    wd = datetime.date.fromisoformat(iso).weekday()
+    return {1: 'الجمعة', 4: 'الثلاثاء'}.get(wd, 'الجدول الجاي')
+
 def captions(cfg, date_txt):
     lines = []
     for it in cfg['items']:
         d = it['delta']
         ch = f"(+{d:,})" if d > 0 else (f"(−{abs(d):,})" if d < 0 else "(ثابت)")
         lines.append(f"{it['label']}: {it['new']:,} ل.ل {ch}")
-    fbig = (f"طلع ولا نزل؟ أسعار المحروقات اليوم، {date_txt} ⛽\n\n" + "\n".join(lines) +
-            f"\n\n{cfg['punch']}\nمازوت تدفئة وغاز مع توصيل: {PHONE}\n📍 محطة A.Petroleum · IPT المنية\n\n#أسعار_المحروقات #المنية #لبنان #بنزين")
-    tt = (f"طلع ولا نزل؟ أسعار المحروقات اليوم {date_txt} ⛽ " + " | ".join(lines) +
-          " #أسعار_المحروقات #لبنان #المنية #بنزين")
+    nxt = next_table_day(cfg['date'])
+    q = f"و{nxt}؟ طلع ولا نزل؟ اكتب توقّعك 👇" if nxt != 'الجدول الجاي' else "والجدول الجاي؟ طلع ولا نزل؟ اكتب توقّعك 👇"
+    punch = cfg['punch'].replace('\n', ' · ')
+    fbig = (f"خمّن قبل ما يوقف العدّاد: طلع ولا نزل؟ ⛽ أسعار المحروقات، {date_txt}\n{q}\n\n" + "\n".join(lines) +
+            f"\n\n{punch}\nمازوت تدفئة وغاز مع توصيل: {PHONE}\n📍 محطة A.Petroleum · IPT المنية\n\n#أسعار_المحروقات #المنية #لبنان #بنزين")
+    tt = (f"خمّن: طلع ولا نزل؟ ⛽ أسعار المحروقات {date_txt} · " + " | ".join(lines) + f" · {q} #أسعار_المحروقات #لبنان #المنية #بنزين")
     return fbig, tt
 
 
 # ---------- audio assets (Pixabay, free licence, not Content ID registered) ----------
-TRACKS = [  # (name, url, start second so the beat lands with the first price)
-    ('car-promo-beat', 'https://cdn.pixabay.com/download/audio/2026/03/20/audio_0d6016ca75.mp3?filename=prettyjohn1-car-car-promo-beat-505646.mp3', 7.484),
-    ('funk', 'https://cdn.pixabay.com/download/audio/2026/03/17/audio_e60526735a.mp3?filename=prettyjohn1-funk-503900.mp3', 0.913),
-    ('happy-ad-hiphop', 'https://cdn.pixabay.com/download/audio/2026/10/28/audio_4c59673ad6.mp3?filename=bombinsound-happy-advertising-hip-hop-magic-moments-628139.mp3', 0.704),
-    ('arabic-fashion', 'https://cdn.pixabay.com/download/audio/2026/06/09/audio_223eba267a.mp3?filename=vibemode-fashion-arabic-fashion-545912.mp3', 48.421),
-    ('gym-phonk', 'https://cdn.pixabay.com/download/audio/2026/07/22/audio_1e12c91979.mp3?filename=sub_clair-gym-phonk-571899.mp3', 4.14),
+TRACKS = [  # (name, url, second of the beat drop). The drop is placed on the first price landing.
+    ('arabic-trap', 'https://cdn.pixabay.com/download/audio/2023/01/03/audio_0a4002f335.mp3?filename=kontraa-kathmandu-arabic-trap-music-132034.mp3', 34.32),
+    ('drift-phonk', 'https://cdn.pixabay.com/download/audio/2026/11/07/audio_359bd00632.mp3?filename=sub_clair-drift-phonk-instrumental-633169.mp3', 12.04),
 ]
 SFX_CLICK = ('https://cdn.pixabay.com/download/audio/2022/03/14/audio_c9af7a08eb.mp3?filename=freesound_community-gas-station-pump-and-nozzle-sounds-70597.mp3', 25.08, 0.32)
 SFX_ROLL = ('https://cdn.pixabay.com/download/audio/2022/03/15/audio_49d5f196ba.mp3?filename=freesound_community-old-gas-pump-72520.mp3', 2.0, 4.0)
@@ -79,25 +90,23 @@ def _get(url, path):
     r = subprocess.run(['curl', '-sS', '-m', '90', '-o', path, '-w', '%{http_code}', url], capture_output=True, text=True)
     return r.stdout.strip() == '200' and os.path.getsize(path) > 10000
 
-def prepare_audio(cfg, workdir=os.environ.get('REEL_AUDIO_DIR', '/home/claude/price/audio'), dur=9.0):
-    """Downloads (once) and cuts the music bed + pump sounds. Returns False if anything fails (reel stays silent)."""
-    import os, datetime
+def prepare_audio(cfg, workdir=os.environ.get('REEL_AUDIO_DIR', '/home/claude/price/audio'), dur=8.0, first_land=1.4):
+    """Downloads (once) and cuts the music bed and the nozzle click. Returns False if anything fails (reel stays silent)."""
+    import os
     os.makedirs(workdir, exist_ok=True)
     try:
-        if 'track' in cfg:
-            name, url, st = next(t for t in TRACKS if t[0] == cfg['track'])
-        else:
-            name, url, st = TRACKS[datetime.date.fromisoformat(cfg['date']).toordinal() % len(TRACKS)]
+        name, url, drop = next(t for t in TRACKS if t[0] == cfg.get('track', TRACKS[0][0]))
         src = f'{workdir}/{name}.mp3'
         if not _get(url, src): print('audio skipped: music download failed'); return False
-        cu, cs, cd = SFX_CLICK; ru, rs, rd = SFX_ROLL
-        if not (_get(cu, f'{workdir}/click_src.mp3') and _get(ru, f'{workdir}/roll_src.mp3')): print('audio skipped: sound download failed'); return False
+        cu, cs, cd = SFX_CLICK
+        have_click = _get(cu, f'{workdir}/click_src.mp3')
         run = lambda a: subprocess.run(['ffmpeg', '-v', 'error', '-y'] + a, check=True)
-        run(['-ss', str(st), '-t', str(dur + 0.5), '-i', src, '-af', 'loudnorm=I=-17:TP=-2', '-ar', '48000', '-ac', '2', f'{workdir}/music_seg.wav'])
-        run(['-ss', str(cs), '-t', str(cd), '-i', f'{workdir}/click_src.mp3', '-af', 'afade=t=out:st=0.2:d=0.12,loudnorm=I=-14:TP=-2', '-ar', '48000', '-ac', '2', f'{workdir}/click.wav'])
-        run(['-ss', str(rs), '-t', str(rd), '-i', f'{workdir}/roll_src.mp3', '-af', 'highpass=f=120,loudnorm=I=-20:TP=-3', '-ar', '48000', '-ac', '2', f'{workdir}/roll.wav'])
+        st = max(0.0, drop - first_land)
+        run(['-ss', f'{st:.3f}', '-t', str(dur + 0.5), '-i', src, '-af', 'loudnorm=I=-15:TP=-1.5', '-ar', '48000', '-ac', '2', f'{workdir}/music_seg.wav'])
         cfg['music'] = f'{workdir}/music_seg.wav'; cfg['music_start'] = 0
-        cfg['sfx_land'] = f'{workdir}/click.wav'; cfg['sfx_roll'] = f'{workdir}/roll.wav'
+        if have_click:
+            run(['-ss', str(cs), '-t', str(cd), '-i', f'{workdir}/click_src.mp3', '-af', 'afade=t=out:st=0.2:d=0.12,loudnorm=I=-14:TP=-2', '-ar', '48000', '-ac', '2', f'{workdir}/click.wav'])
+            cfg['sfx_land'] = f'{workdir}/click.wav'
         cfg['track_used'] = name
         return True
     except Exception as e:
@@ -189,6 +198,25 @@ def wheel_path(a, b, cycles, up):
     if up: return lambda e: a + ((b - a) % 10 + 10 * cycles) * e
     return lambda e: a - ((a - b) % 10 + 10 * cycles) * e
 
+def _fade(img, k):
+    if k >= 1: return img
+    a = np.array(img); a[..., 3] = (a[..., 3] * max(0.0, k)).astype(np.uint8); return Image.fromarray(a)
+
+def _scale(img, sc):
+    if abs(sc - 1) < 0.004: return img
+    return img.resize((max(1, int(img.width * sc)), max(1, int(img.height * sc))), Image.BILINEAR)
+
+def _pop(x):
+    """0..1 -> scale with a small overshoot (1.12 then settle at 1)."""
+    x = min(max(x, 0.0), 1.0)
+    return 0.6 + 0.4 * x + 0.12 * math.sin(math.pi * x) if x < 1 else 1.0
+
+def triangle(size, color, up):
+    im = Image.new('RGBA', (size, size), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    pts = [(size * 0.08, size * 0.85), (size * 0.92, size * 0.85), (size * 0.5, size * 0.12)] if up else \
+          [(size * 0.08, size * 0.15), (size * 0.92, size * 0.15), (size * 0.5, size * 0.88)]
+    d.polygon(pts, fill=color); return im
+
 def build(cfg, out):
     date_txt, month = date_ar(cfg['date'])
     cfg.setdefault('punch', auto_punch(cfg['items'], month))
@@ -196,19 +224,19 @@ def build(cfg, out):
     cfg.setdefault('cta_num', PHONE)
     bg = background()
     items = cfg['items']
+    # ---- layout: everything above the platforms' buttons (bottom ~350 px)
+    RX0, RX1, RH, RY0, GAP = 60, 960, 140, 505, 14
+    odo = Odo(74, YEL)
     rows = []
-    RX0, RX1, RH, RY0, GAP = 60, 960, 168, 560, 26
-    odo = Odo(76, YEL)
     for i, it in enumerate(items):
         new, delta = it['new'], it['delta']; old = new - delta
         sn, so = fmt(new), fmt(old)
-        if len(so) != len(sn): so = sn  # safety: same digit count only
-        panel = rounded((RX1 - RX0, RH), 34, (255, 255, 255, 22), outline=(255, 255, 255, 40))
-        lab, p = text_img(it['label'], 54, WHITE, stroke=2)
-        panel.alpha_composite(lab, (panel.width - lab.width + p - 34, 22 - p + 4))
-        sub, p = text_img(it['sub'], 32, GREY, shadow=False)
-        panel.alpha_composite(sub, (panel.width - sub.width + p - 36, 102 - p))
-        # chip
+        if len(so) != len(sn): so = sn
+        panel = rounded((RX1 - RX0, RH), 30, (255, 255, 255, 22), outline=(255, 255, 255, 40))
+        lab, p = text_img(it['label'], 52, WHITE, stroke=2)
+        panel.alpha_composite(lab, (panel.width - lab.width + p - 32, 16 - p + 4))
+        sub, p = text_img(it['sub'], 30, GREY, shadow=False)
+        panel.alpha_composite(sub, (panel.width - sub.width + p - 34, 86 - p))
         if delta > 0: col, up = RED, True
         elif delta < 0: col, up = GREEN, False
         else: col, up = NEUT, None
@@ -216,116 +244,122 @@ def build(cfg, out):
         ct, p = text_img(ctext, 36, WHITE, shadow=False, direction=('ltr' if delta else 'rtl'))
         cwid = ct.width - 2 * p + (66 if delta else 40)
         chip = rounded((cwid, 64), 32, col)
-        cd = ImageDraw.Draw(chip)
         if delta:
-            cx, cy = 30, 32
-            tri = [(cx - 13, cy + 8), (cx + 13, cy + 8), (cx, cy - 12)] if up else [(cx - 13, cy - 8), (cx + 13, cy - 8), (cx, cy + 12)]
-            cd.polygon(tri, fill=WHITE)
+            chip.alpha_composite(triangle(30, WHITE, up), (14, 17))
             chip.alpha_composite(ct, (50 - p, 32 - ct.height // 2))
         else:
             chip.alpha_composite(ct, ((cwid - ct.width) // 2, 32 - ct.height // 2))
+        flash = rounded((RX1 - RX0, RH), 30, (0, 0, 0, 0), outline=col[:3] + (255,))
         ll, p2 = text_img('ل.ل', 30, GREY, shadow=False)
-        digits_old = [int(c) for c in so if c.isdigit()]; digits_new = [int(c) for c in sn if c.isdigit()]
-        rows.append(dict(panel=panel, chip=chip, ll=(ll, p2), s=sn, dold=digits_old, dnew=digits_new,
+        rows.append(dict(panel=panel, chip=chip, flash=flash, ll=(ll, p2), s=sn,
+                         dold=[int(c) for c in so if c.isdigit()], dnew=[int(c) for c in sn if c.isdigit()],
                          up=(delta >= 0), y=RY0 + i * (RH + GAP)))
-    # timings: one row at a time (appear, roll, land, arrow), then the next row
-    n0 = len(rows[0]['dnew'])
-    starts, lands, chips = [], [], []
-    t0 = 0.35
-    for i in range(len(rows)):
-        starts.append(t0)
-        lands.append(t0 + 0.15 + 1.0 + 0.07 * (n0 - 1) if i == 0 else t0 + 0.9)
-        chips.append(lands[-1] + 0.03)
-        t0 = chips[-1] + 0.3
-    T_PUNCH = chips[-1] + 0.4; T_CTA = T_PUNCH + 0.5
-    title, tp = text_img(cfg.get('title', 'طلع ولا نزل؟'), 112, WHITE, stroke=3)
-    dt, dp = text_img(date_txt, 52, NAVY, shadow=False)
-    sub = rounded((dt.width - 2 * dp + 70, 84), 42, YEL)
-    sub.alpha_composite(dt, ((sub.width - dt.width) // 2, (84 - dt.height) // 2))
-    sp = 0
-    punch_txt = cfg['punch']; cta_txt = cfg['cta']
-    pt, pp = text_img(punch_txt, 50, NAVY, shadow=False)
-    punch = rounded((min(pt.width - 2 * pp + 80, 980), 104), 30, YEL)
-    punch.alpha_composite(pt, ((punch.width - pt.width) // 2, (punch.height - pt.height) // 2))
-    cta, cp = text_img(cta_txt, 40, WHITE, stroke=2)
+    # ---- timing: every counter spins from the first frame; they stop one by one on the beat
+    BEAT = cfg.get('beat', 0.71)
+    L0 = cfg.get('first_land', 1.4)
+    lands = [L0 + BEAT * i for i in range(len(rows))]
+    T_PUNCH = lands[-1] + 0.4
+    T_Q = T_PUNCH + 0.75
+    T_CTA = T_Q + 0.45
+    DUR = cfg.get('duration', 8.0)
+    # ---- texts
+    hook, hp = text_img(cfg.get('hook', 'خمّن قبل ما يوقف العدّاد'), 58, YEL, stroke=2)
+    title, tp = text_img(cfg.get('title', 'طلع ولا نزل؟'), 118, WHITE, stroke=3)
+    up_t, dn_t = triangle(70, RED, True), triangle(70, GREEN, False)
+    dt, dp = text_img(f'أسعار المحروقات · {date_txt}', 40, NAVY, shadow=False)
+    datechip = rounded((dt.width - 2 * dp + 64, 68), 34, YEL)
+    datechip.alpha_composite(dt, ((datechip.width - dt.width) // 2, (68 - dt.height) // 2))
+    plines = cfg['punch'].split('\n')
+    pims = [text_img(l, 46, NAVY, shadow=False) for l in plines]
+    pw = min(max(im.width - 2 * pp for im, pp in pims) + 80, 980); ph = 30 + 62 * len(pims)
+    punch = rounded((pw, ph), 28, YEL)
+    for j, (im, pp) in enumerate(pims):
+        punch.alpha_composite(im, ((pw - im.width) // 2, 15 + 62 * j + (62 - im.height) // 2))
+    nxt = next_table_day(cfg['date'])
+    q1, q1p = text_img(f'و{nxt}؟ طلع ولا نزل؟', 60, WHITE, stroke=3)
+    q2, q2p = text_img('اكتب توقّعك بالتعليقات', 42, YEL, stroke=2)
+    cta, cp = text_img(cfg['cta'], 36, WHITE, stroke=2)
     if cfg.get('cta_num'):
-        num, npd = text_img(cfg['cta_num'], 40, YEL, stroke=2, direction='ltr')
+        num, npd = text_img(cfg['cta_num'], 36, YEL, stroke=2, direction='ltr')
         wa, wn = cta.width - 2 * cp, num.width - 2 * npd
         comb = Image.new('RGBA', (wa + wn + 18 + 2 * cp, max(cta.height, num.height)), (0, 0, 0, 0))
         comb.alpha_composite(num, (cp - npd, (comb.height - num.height) // 2))
-        comb.alpha_composite(cta, (cp + wn + 18 - cp, (comb.height - cta.height) // 2))
+        comb.alpha_composite(cta, (wn + 18, (comb.height - cta.height) // 2))
         cta = comb
-    brand, bp = text_img(cfg.get('brand', 'A.Petroleum'), 38, GREY, stroke=1, direction='ltr')
-    PY = RY0 + 4 * (RH + GAP) + 6
-    DUR = cfg.get('duration', round(max(9.0, T_CTA + 3.0)))
+    brand, bp = text_img(cfg.get('brand', 'A.Petroleum'), 36, GREY, stroke=1, direction='ltr')
+    PY = RY0 + len(rows) * (RH + GAP) + 4
+    QY = PY + ph + 36
+
+    def spin(t, land, dist, dd=0.32, lead=0.12):
+        """Constant fast spin, then a short brake that stops exactly at `land`. Already moving on frame 0."""
+        t = t + lead; land = land + lead
+        if t >= land: return dist
+        v = dist / (land - dd / 2)
+        if t <= land - dd: return v * t
+        return dist - v * (land - t) ** 2 / (2 * dd)
+
+    def wheels_for(r, i, t):
+        n = len(r['dnew']); out_w = []
+        for k in range(n):
+            a0, b0 = r['dold'][k], r['dnew'][k]
+            land = lands[i] - 0.04 * (n - 1 - k)          # left digits stop a hair earlier
+            cyc = 3 + i + (k % 2)
+            dist = ((b0 - a0) % 10 if r['up'] else (a0 - b0) % 10) + 10 * cyc
+            pos = spin(t, land, dist)
+            out_w.append(a0 + pos if r['up'] else a0 - pos)
+        return out_w
 
     def frame(t):
         im = bg.copy()
-        # title pop
-        e = ease(t / 0.3); sc = 0.88 + 0.12 * e
-        ti = title.resize((int(title.width * sc), int(title.height * sc)), Image.BILINEAR) if sc < 0.999 else title
-        if e > 0:
-            if e < 1:
-                a = np.array(ti); a[..., 3] = (a[..., 3] * e).astype(np.uint8); ti = Image.fromarray(a)
-            im.alpha_composite(ti, (W // 2 - ti.width // 2, 300 - ti.height // 2))
-        es = ease((t - 0.15) / 0.3)
-        if es > 0:
-            s2 = sub
-            if es < 1:
-                a = np.array(sub); a[..., 3] = (a[..., 3] * es).astype(np.uint8); s2 = Image.fromarray(a)
-            im.alpha_composite(s2, (W // 2 - sub.width // 2, 395))
+        im.alpha_composite(brand, (W // 2 - brand.width // 2, 150 - bp))
+        # hook line: on screen from the first frame, leaves when the first price stops
+        hk = 1.0 if t < lands[0] else 1 - (t - lands[0]) / 0.3
+        if hk > 0:
+            im.alpha_composite(_fade(hook, hk), (W // 2 - hook.width // 2, 238 - hook.height // 2))
+        # title, with the two arrows blinking until the first price stops
+        tsc = 1.0 + (0.04 * math.sin(t * 2 * math.pi / BEAT) if t < lands[0] else 0)
+        ti = _scale(title, tsc)
+        im.alpha_composite(ti, (W // 2 - ti.width // 2, 345 - ti.height // 2))
+        if t < lands[0] + 0.2:
+            ph_ = int(t / (BEAT / 2)) % 2
+            k = 1.0 if t < lands[0] else 1 - (t - lands[0]) / 0.2
+            half = (title.width - 2 * tp) // 2 + 70
+            im.alpha_composite(_fade(up_t, k * (1.0 if ph_ == 0 else 0.3)), (W // 2 + half - 35, 345 - 35))
+            im.alpha_composite(_fade(dn_t, k * (1.0 if ph_ == 1 else 0.3)), (W // 2 - half - 35, 345 - 35))
+        im.alpha_composite(datechip, (W // 2 - datechip.width // 2, 430))
         for i, r in enumerate(rows):
-            st = starts[i]; e = ease((t - st) / 0.28)
-            if e <= 0: continue
-            dx = int((1 - e) * 80)
-            pan = r['panel']
-            if e < 1:
-                a = np.array(pan); a[..., 3] = (a[..., 3] * e).astype(np.uint8); pan = Image.fromarray(a)
-            im.alpha_composite(pan, (RX0 + dx, r['y']))
-            # digits
-            n = len(r['dnew'])
-            wheels = []
-            for k in range(n):
-                a0, b0 = r['dold'][k], r['dnew'][k]
-                if i == 0:
-                    dur = 1.0 + 0.07 * k; cyc = 2
-                    pth = wheel_path(a0, b0, cyc, r['up'])
-                    wheels.append(pth(ease((t - st - 0.15) / dur)))
-                else:
-                    if a0 == b0: wheels.append(a0); continue
-                    pth = wheel_path(a0, b0, 0, r['up'])
-                    wheels.append(pth(ease((t - st - 0.2) / 0.7)))
-            nw = odo.width(r['s'])
-            x0 = RX1 + dx - 245 - nw
-            odo.draw(im, x0, r['y'] + (RH - odo.ch) // 2 - 4, r['s'], wheels)
+            im.alpha_composite(r['panel'], (RX0, r['y']))
+            fl = (t - lands[i]) / 0.35
+            if 0 <= fl < 1:
+                im.alpha_composite(_fade(r['flash'], 1 - fl), (RX0, r['y']))
+            nw = odo.width(r['s']); x0 = RX1 - 240 - nw
+            odo.draw(im, x0, r['y'] + (RH - odo.ch) // 2 - 4, r['s'], wheels_for(r, i, t))
             ll, p2 = r['ll']
             im.alpha_composite(ll, (x0 - (ll.width - 2 * p2) - 12 - p2, r['y'] + RH // 2 + 6 - p2))
-            # chip after roll
-            ce = ease((t - chips[i]) / 0.22)
+            ce = (t - lands[i]) / 0.2
             if ce > 0:
-                ch = r['chip']
-                if ce < 1:
-                    a = np.array(ch); a[..., 3] = (a[..., 3] * ce).astype(np.uint8); ch = Image.fromarray(a)
-                im.alpha_composite(ch, (RX0 + 28 + dx, r['y'] + (RH - 64) // 2 - int((1 - ce) * 14)))
-        pe = ease((t - T_PUNCH) / 0.35)
+                ch = _scale(r['chip'], _pop(ce))
+                cx = RX0 + 28 + r['chip'].width // 2; cy = r['y'] + RH // 2
+                im.alpha_composite(_fade(ch, min(1, ce * 2)), (cx - ch.width // 2, cy - ch.height // 2))
+        pe = (t - T_PUNCH) / 0.25
         if pe > 0:
-            pu = punch
-            if pe < 1:
-                a = np.array(pu); a[..., 3] = (a[..., 3] * pe).astype(np.uint8); pu = Image.fromarray(a)
-            im.alpha_composite(pu, (W // 2 - punch.width // 2 - 30, PY + int((1 - pe) * 40)))
-        ce = ease((t - T_CTA) / 0.35)
-        if ce > 0:
-            c2 = cta
-            if ce < 1:
-                a = np.array(cta); a[..., 3] = (a[..., 3] * ce).astype(np.uint8); c2 = Image.fromarray(a)
-            im.alpha_composite(c2, (W // 2 - cta.width // 2 - 30, PY + 120 - cp + 4))
-        be = ease((t - 0.3) / 0.4)
-        if be > 0:
-            im.alpha_composite(brand, (W // 2 - brand.width // 2, 190 - bp))
+            pu = _scale(punch, _pop(pe))
+            im.alpha_composite(_fade(pu, min(1, pe * 2)), (W // 2 - pu.width // 2, PY + ph // 2 - pu.height // 2))
+        qe = (t - T_Q) / 0.25
+        if qe > 0:
+            a1 = _scale(q1, _pop(qe))
+            im.alpha_composite(_fade(a1, min(1, qe * 2)), (W // 2 - a1.width // 2, QY + 40 - a1.height // 2))
+            im.alpha_composite(_fade(q2, min(1, qe * 2)), (W // 2 - q2.width // 2, QY + 118 - q2.height // 2))
+            bob = int(8 * math.sin((t - T_Q) * 2 * math.pi / BEAT))
+            arr = triangle(40, YEL, False)
+            im.alpha_composite(_fade(arr, min(1, qe * 2)), (W // 2 - 20, QY + 160 + bob))
+        cte = (t - T_CTA) / 0.3
+        if cte > 0:
+            im.alpha_composite(_fade(cta, min(1, cte)), (W // 2 - cta.width // 2, QY + 226 - cp))
         return im.convert('RGB')
 
     if out.endswith('.png'):
-        for tt in cfg.get('stills', [1.0, 3.5, 6.0]):
+        for tt in cfg.get('stills', [0.0, 1.0, 2.5, 5.5]):
             frame(tt).save(out.replace('.png', f'_{tt}.png'))
         return
     vtmp = out + '.video.mp4'
@@ -334,28 +368,22 @@ def build(cfg, out):
     for fi in range(int(DUR * FPS)):
         p.stdin.write(frame(fi / FPS).tobytes())
     p.stdin.close(); p.wait()
-    rolls = [(starts[0] + 0.15, lands[0] - starts[0] - 0.15)] + [(starts[i] + 0.2, 0.7) for i in range(1, len(rows))]
     if cfg.get('audio') == 'auto' and not cfg.get('music'):
-        prepare_audio(cfg, dur=DUR)
-    inputs, parts = [], []
+        prepare_audio(cfg, dur=DUR, first_land=lands[0])
+    inputs, parts, labels = [], [], []
     if cfg.get('music'):
-        inputs += ['-stream_loop', '-1', '-ss', str(cfg.get('music_start', 0)), '-i', cfg['music']]
-        mv = cfg.get('music_vol', 0.8)
-        parts.append(f"[0:a]atrim=0:{DUR},asetpts=PTS-STARTPTS,afade=t=in:d=0.15,afade=t=out:st={DUR-0.9}:d=0.9,volume={mv}[m]")
+        inputs += ['-i', cfg['music']]
+        parts.append(f"[0:a]atrim=0:{DUR},asetpts=PTS-STARTPTS,afade=t=in:d=0.05,afade=t=out:st={DUR-0.6}:d=0.6,volume={cfg.get('music_vol', 1.0)}[m]")
+        labels.append('[m]')
     if cfg.get('sfx_land'):
-        base = 1 if cfg.get('music') else 0
+        base = len(inputs) // 2
         for j, tl in enumerate(lands):
             inputs += ['-i', cfg['sfx_land']]
-            parts.append(f"[{base + j}:a]adelay={int(tl*1000)}|{int(tl*1000)},volume={cfg.get('click_vol', 0.8)}[s{j}]")
-    if cfg.get('sfx_roll'):
-        base = (1 if cfg.get('music') else 0) + (len(lands) if cfg.get('sfx_land') else 0)
-        for j, (rs_, rd_) in enumerate(rolls):
-            inputs += ['-i', cfg['sfx_roll']]
-            parts.append(f"[{base + j}:a]atrim=0:{rd_:.2f},asetpts=PTS-STARTPTS,afade=t=in:d=0.06,afade=t=out:st={max(0.0, rd_ - 0.15):.2f}:d=0.15,adelay={int(rs_*1000)}|{int(rs_*1000)},volume={cfg.get('roll_vol', 0.7)}[r{j}]")
+            parts.append(f"[{base + j}:a]adelay={int(tl*1000)}|{int(tl*1000)},volume={cfg.get('click_vol', 0.35)}[s{j}]")
+            labels.append(f'[s{j}]')
     if parts:
-        labels = (['[m]'] if cfg.get('music') else []) + ([f'[s{j}]' for j in range(len(lands))] if cfg.get('sfx_land') else []) + ([f'[r{j}]' for j in range(len(rolls))] if cfg.get('sfx_roll') else [])
         fc = ';'.join(parts) + ';' + ''.join(labels) + f"amix=inputs={len(labels)}:normalize=0:duration=longest,atrim=0:{DUR},aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=-14:TP=-1.5:LRA=11[a]"
-        import re as _re  # shift audio input indices by 1 (video is input 0)
+        import re as _re
         fc2 = _re.sub(r'\[(\d+):a\]', lambda m_: f'[{int(m_.group(1)) + 1}:a]', fc)
         cmd = ['ffmpeg', '-v', 'error', '-y', '-i', vtmp] + inputs + ['-filter_complex', fc2, '-map', '0:v', '-map', '[a]',
                '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-t', str(DUR), '-movflags', '+faststart', out]
