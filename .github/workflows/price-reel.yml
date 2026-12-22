@@ -40,6 +40,8 @@ jobs:
         if: inputs.check_key
         env:
           META_PAGE_TOKEN: ${{ secrets.META_PAGE_TOKEN }}
+          WA_PHONE: ${{ secrets.WA_PHONE }}
+          WA_KEY: ${{ secrets.WA_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: python3 reel/run.py checkkey
 
@@ -68,13 +70,19 @@ jobs:
           FORCE: ${{ inputs.force || 'false' }}
           REEL_FONT: ${{ runner.temp }}/fonts/ReelArabic.ttf
           REEL_AUDIO_DIR: ${{ runner.temp }}/audio
+          WA_PHONE: ${{ secrets.WA_PHONE }}
+          WA_KEY: ${{ secrets.WA_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: python3 reel/run.py make
 
       - name: Tell Mohamad if something broke
         if: failure()
         env:
+          WA_PHONE: ${{ secrets.WA_PHONE }}
+          WA_KEY: ${{ secrets.WA_KEY }}
           GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          python3 -c "import sys; sys.path.insert(0, 'reel'); import run; run.whatsapp('⚠️ برنامج ريل الأسعار وقف بغلط وما نشر شي.\nالتفاصيل: ' + '$RUN_URL')" || true
           gh issue create --title "⚠️ برنامج ريل الأسعار وقف بغلط" \
             --body "في غلط بالتشغيل. التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true

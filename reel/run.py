@@ -14,6 +14,7 @@ import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -239,10 +240,43 @@ def gh(*args, check=True):
     return subprocess.run(['gh', *args], check=check, capture_output=True, text=True)
 
 
-def issue(title, body):
+def issue(title, body, wa=None):
+    """Writes a note in the repo and sends Mohamad the same news on WhatsApp."""
+    whatsapp(wa or f'{title}\n{os.environ.get("GITHUB_SERVER_URL", "")}/{os.environ.get("GITHUB_REPOSITORY", "")}/issues')
     if not os.environ.get('GITHUB_ACTIONS'):
         print('ISSUE:', title, '\n', body); return
     gh('issue', 'create', '--title', title, '--body', body, check=False)
+
+
+def wa_phone():
+    d = ''.join(c for c in os.environ.get('WA_PHONE', '') if c.isdigit())
+    if len(d) == 8:  # local Lebanese number, e.g. 70122266
+        d = '961' + d.lstrip('0')
+    elif len(d) == 9 and d.startswith('0'):  # e.g. 03562534
+        d = '961' + d[1:]
+    return '+' + d if d else ''
+
+
+def whatsapp(text):
+    """Sends a WhatsApp message to Mohamad through CallMeBot (secrets WA_PHONE and WA_KEY). Never fails the run."""
+    phone, key = wa_phone(), os.environ.get('WA_KEY', '').strip()
+    if not (phone and key):
+        print('whatsapp: not set up (WA_PHONE / WA_KEY missing)'); return False
+    text = text[:1400]
+    url = 'https://api.callmebot.com/whatsapp.php?' + urllib.parse.urlencode({'phone': phone, 'text': text, 'apikey': key})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r:
+                body = r.read().decode('utf-8', 'replace')
+            low = body.lower()[:400]
+            ok = r.status == 200 and 'error' not in low and 'invalid' not in low
+            print('whatsapp:', 'sent' if ok else 'answer: ' + re.sub(r'<[^>]+>', ' ', body)[:200].replace(key, '***'))
+            if ok:
+                return True
+        except Exception as e:
+            print('whatsapp: failed', type(e).__name__, str(e).replace(key, '***')[:150])
+        time.sleep(8)
+    return False
 
 
 def git_commit_state(msg):
@@ -307,10 +341,14 @@ def cmd_make():
                 errors.append('Instagram: no Instagram account linked to this Page token')
 
     tag = f'asaar-{table["date"]}' + ('-test' if dry else '')
+    asset = os.path.join(TMP, f'asaar-{table["date"]}.mp4')
+    shutil.copyfile(out, asset)
     if os.environ.get('GITHUB_ACTIONS'):
         gh('release', 'delete', tag, '--yes', '--cleanup-tag', check=False)
-        gh('release', 'create', tag, out, '--title', f'ريل أسعار {date_txt}', '--notes', caption_tt, check=False)
-    rel = f"{os.environ.get('GITHUB_SERVER_URL', '')}/{os.environ.get('GITHUB_REPOSITORY', '')}/releases/tag/{tag}"
+        gh('release', 'create', tag, asset, '--title', f'ريل أسعار {date_txt}', '--notes', caption_tt, check=False)
+    repo_url = f"{os.environ.get('GITHUB_SERVER_URL', '')}/{os.environ.get('GITHUB_REPOSITORY', '')}"
+    rel = f"{repo_url}/releases/tag/{tag}"
+    video_link = f"{repo_url}/releases/download/{tag}/asaar-{table['date']}.mp4"
 
     if not env_true('DRY_RUN'):  # a manual test changes nothing; a run without the Meta key still records the table
         st['prev_table'], st['table'] = (st['prev_table'], st['table']) if (force and table['date'] == st['table']['date']) else (st['table'], table)
@@ -334,12 +372,19 @@ def cmd_make():
         '**الأسعار:**', *lines, '',
         *(f'- {k}: {v}' for k, v in links.items()),
         *(['', '**مشاكل:**', *(f'- {e}' for e in errors)] if errors else []),
-        '', f'**تيك توك:** نزّل الفيديو من هون وانشره بالتطبيق: {rel}',
+        '', f'**تيك توك:** نزّل الفيديو من هون وانشره بالتطبيق: {video_link}',
         '', '**كابشن تيك توك:**', '', caption_tt,
         '', f'الموسيقى: {cfg.get("track_used", "بلا موسيقى")}. {"; ".join(notes)}',
         f'\nتفاصيل التشغيل: {run_url}',
     ])
-    issue(title, body)
+    wa = '\n'.join([
+        title, '', *(l[2:] for l in lines), '',
+        *(f'{k}: {v}' for k, v in links.items()),
+        *(['', 'مشاكل: ' + ' | '.join(e[:120] for e in errors)] if errors else []),
+        '', 'لتيك توك، نزّل الفيديو من هون:', video_link,
+        '', 'كابشن تيك توك:', caption_tt,
+    ])
+    issue(title, body, wa=wa)
     print(title); print(body)
     if errors and not links and not dry:
         sys.exit(1)
@@ -358,7 +403,9 @@ def cmd_checkkey():
         issue('🔑 مفتاح ميتا ما اشتغل', f'الغلط: {e}'); return
     lines = [f'- صفحة فيسبوك: {page.get("name")}', f'- إنستغرام: {igname or "مش مربوط بهالمفتاح"}']
     ok = bool(igname)
-    issue(('✅' if ok else '⚠️') + ' فحص مفتاح ميتا (ما انتشر شي)', '\n'.join(lines))
+    issue(('✅' if ok else '⚠️') + ' فحص مفتاح ميتا (ما انتشر شي)', '\n'.join(lines),
+          wa='\n'.join([('✅' if ok else '⚠️') + ' تجربة من برنامج ريل الأسعار (ما انتشر شي)', *(l[2:] for l in lines), '',
+                         'هيك رح توصلك رسالة كل ما يطلع جدول أسعار جديد وينزل الريل.']))
     print('\n'.join(lines))
 
 
