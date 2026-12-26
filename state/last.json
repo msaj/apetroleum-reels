@@ -1,17 +1,17 @@
 {
   "table": {
+    "p95": 2134000,
+    "p98": 2152000,
+    "diesel": 1956000,
+    "gas": 1664000,
+    "date": "2026-12-24"
+  },
+  "prev_table": {
+    "date": "2026-12-22",
     "p95": 2129000,
     "p98": 2147000,
     "diesel": 1985000,
-    "gas": 1664000,
-    "date": "2026-12-22"
-  },
-  "prev_table": {
-    "date": "2026-12-18",
-    "p95": 2123000,
-    "p98": 2141000,
-    "diesel": 2015000,
-    "gas": 1629000
+    "gas": 1664000
   },
   "posted": {
     "2026-12-22": {
@@ -19,7 +19,11 @@
       "Instagram": "https://www.instagram.com/reel/DhP8YRngaaM/",
       "note": "Instagram: v4 posted from Graph API Explorer. Facebook: the API reel was hidden after Meta flagged the developer account; v5 posted from Meta Business Suite (file picked by Mohamad).",
       "Facebook_old_hidden": "https://www.facebook.com/reel/1532251822087977/"
+    },
+    "2026-12-24": {
+      "Facebook": "published 2026-12-26 10:27 Beirut via Meta Business Suite",
+      "Instagram": "published 2026-12-26 10:28 Beirut via Meta Business Suite",
+      "note": "v8 sync version; posted two days after the table (holiday table on Thursday, automatic publish failed: Meta token expired)"
     }
-  },
-  "failed": "2026-12-24"
+  }
 }
